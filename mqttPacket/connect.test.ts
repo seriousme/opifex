@@ -774,3 +774,59 @@ test("encode/decode minimal connect MQTTv5", () => {
   const decoded = decode(encoded, codecOptsUnknown);
   assert.deepStrictEqual(decoded, expected);
 });
+
+test("encode/decode Connect V5 with no username but with password", () => {
+  const buf = Uint8Array.from([
+    // fixedHeader
+    16, // packetType + flags
+    21, // remainingLength
+    // variableHeader
+    0, // protocolNameLength MSB
+    4, // protocolNameLength LSB
+    77, // 'M'
+    81, // 'Q'
+    84, // 'T'
+    84, // 'T'
+    5, // protocolLevel
+    66, // connectFlags (usernameFlag, passwordFlag, cleanSession)
+    0, // keepAlive MSB
+    0, // keepAlive LSB
+    0, // property length
+    // payload
+    // clientId
+    0, // length MSB
+    2, // length LSB
+    105, // 'i'
+    100, // 'd'
+    // password
+    0, // length MSB
+    4, // length LSB
+    112, // 'p'
+    97, // 'a'
+    115, // 's'
+    115, // 's'
+  ]);
+
+  const packet: ConnectPacket = {
+    type: PacketType.connect,
+    clientId: "id",
+    protocolName: "MQTT",
+    protocolLevel: MQTTLevel.v5,
+    properties: {},
+    username: undefined,
+    password: Uint8Array.from([
+      112, // 'p'
+      97, // 'a'
+      115, // 's'
+      115, // 's'
+    ]),
+    will: undefined,
+    clean: true,
+    keepAlive: 0,
+  };
+
+  const encoded = encode(packet, codecOptsUnknown);
+  assert.deepStrictEqual(buf, encoded);
+  const decoded = decode(encoded, codecOptsUnknown);
+  assert.deepStrictEqual(decoded, packet);
+});

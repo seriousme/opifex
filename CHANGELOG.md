@@ -4,6 +4,8 @@
 
 ### Changed
 
+- fix: allow password without username on V5 connect, per specification
+
 ## [2.4.2] 27-11-2026
 
 ### Changed

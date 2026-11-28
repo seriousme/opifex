@@ -83,13 +83,14 @@ export function encode(
     throw new EncoderError("Unsupported protocol level");
   }
   // deno-coverage-ignore-stop
+  const isV5 = protocolLevel === 5;
   const protocolName = protocolLevel > 3 ? "MQTT" : "MQIsdp";
   const clientId = packet.clientId || "";
   const usernameFlag = packet.username !== undefined;
   if (protocolLevel === 3 && clientId === "") {
     throw new EncoderError("Client id required for protocol level 3");
   }
-  const passwordFlag = usernameFlag && packet.password !== undefined;
+  const passwordFlag = (usernameFlag || isV5) && packet.password !== undefined;
   const willRetain = !!packet.will?.retain;
   const willQoS = packet.will?.qos || 0;
   const willFlag = packet.will !== undefined;
@@ -171,7 +172,7 @@ export function decode(
   if (invalidProtocolName(protocolLevel, protocolName)) {
     throw new DecoderError("Invalid protocol name or level");
   }
-
+  const isV5 = protocolLevel === 5;
   const connectFlags = decoder.getByte();
 
   const usernameFlag = booleanFlag(connectFlags, BitMask.bit7);
@@ -193,12 +194,12 @@ export function decode(
     throw new DecoderError("Invalid will qos");
   }
 
-  if (!usernameFlag && passwordFlag) {
+  if (!isV5 && !usernameFlag && passwordFlag) {
     throw new DecoderError("Password without username");
   }
 
   const keepAlive = decoder.getInt16();
-  const isV5 = protocolLevel === 5;
+
   let properties;
   if (isV5) {
     properties = decoder.getProperties(PropertySetType.connect);
