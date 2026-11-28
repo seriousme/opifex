@@ -640,6 +640,7 @@ export class Context {
    */
   async close(executewill = true): Promise<void> {
     logger.debug("server closing context while state =", this.state);
+    this.timer?.clear();
     if (this.state === SessionState.closing) {
       return;
     }
@@ -654,9 +655,6 @@ export class Context {
         if (this.clientId) {
           await this.persistence.deregisterClient(this.clientId);
         }
-      }
-      if (typeof this.timer === "object") {
-        this.timer.clear();
       }
       if (executewill) {
         if (this.willTimer) {
