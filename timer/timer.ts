@@ -42,6 +42,8 @@ export class Timer {
   private startTimer(delay: number): void {
     this.running = true;
     this.timer = setTimeout(() => this.ring(), delay);
+    // Housekeeping timers should not keep Node alive on their own.
+    this.timer?.unref?.();
   }
 
   /**
