@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [2.4.4] 29-11-2026
+
 ### Changed
 
 - fix: avoid timers keeping node alive after close
