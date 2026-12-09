@@ -4,6 +4,8 @@
 
 ## [2.4.5] 09-12-2026
 
+### Changed
+
 - fix: fix edge cases and improve performance
 
 ## [2.4.4] 29-11-2026
