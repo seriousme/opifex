@@ -153,3 +153,12 @@ test("Overlapping topics with empty levels works", () => {
   root.add("foo/bar/#", 3);
   assert.ok(includesAll(root.match("foo/bar"), [2, 3]), "two items found");
 });
+
+test("Deep topics do not overflow the call stack", () => {
+  const root = new Trie<number>();
+  const key = Array(10000).fill("level").join("/");
+  root.add(key, 1);
+  assert.deepStrictEqual(root.match(key), [1]);
+  root.remove(key, 1);
+  assert.deepStrictEqual(root.match(key), []);
+});

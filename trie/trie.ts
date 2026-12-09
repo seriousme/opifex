@@ -129,26 +129,24 @@ export class Trie<T> {
   }
 
   /**
-   * Internal method to recursively add a value
+   * Internal method to iteratively add a value
    * @param parts Parts of the key to add at
    * @param value The value to add
    */
   private _add(parts: Parts, value: T): void {
-    if (parts.length === 0) {
-      this.#value = this.#value.concat(value);
-      return;
+    let node: Trie<T> = this;
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (part === undefined) continue;
+
+      let child = node.#children.get(part);
+      if (!child) {
+        child = new Trie<T>(node.looseCompare);
+        node.#children.set(part, child);
+      }
+      node = child;
     }
-    const [first, ...rest] = parts;
-    // deno-coverage-ignore
-    if (first === undefined) return;
-    const child = this.#children.get(first);
-    if (child instanceof Trie) {
-      child._add(rest, value);
-    } else {
-      const node = new Trie<T>(this.looseCompare);
-      this.#children.set(first, node);
-      node._add(rest, value);
-    }
+    node.#value = node.#value.concat(value);
   }
 
   /**
@@ -161,24 +159,34 @@ export class Trie<T> {
   }
 
   /**
-   * Internal method to recursively remove a value
+   * Internal method to iteratively remove a value
    * @param parts Parts of the key to remove from
    * @param value The value to remove
    */
   private _remove(parts: Parts, value: Partial<T> | T): void {
-    if (parts.length === 0) {
-      const arr = this.#value;
-      this.#value = arr.filter(this.filter(value));
-      return;
+    const nodes: Trie<T>[] = [this];
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (part === undefined) return;
+
+      const node = nodes[nodes.length - 1]!.#children.get(part);
+      if (!node) return;
+      nodes.push(node);
     }
-    const [first, ...rest] = parts;
-    // deno-coverage-ignore
-    if (first === undefined) return;
-    const node = this.#children.get(first);
-    if (node) {
-      node._remove(rest, value);
-      if (node.#value.length === 0 && node.#children.size === 0) {
-        this.#children.delete(first);
+
+    const target = nodes[nodes.length - 1]!;
+    target.#value = target.#value.filter(target.filter(value));
+
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const parent = nodes[i]!;
+      const part = parts[i];
+      if (part === undefined) continue;
+
+      const child = parent.#children.get(part);
+      if (
+        child && child.#value.length === 0 && child.#children.size === 0
+      ) {
+        parent.#children.delete(part);
       }
     }
   }
