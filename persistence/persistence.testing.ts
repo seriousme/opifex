@@ -771,6 +771,41 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
       cleanup();
     });
 
+    test(`${name} - concurrent fan-out assigns unique packet IDs`, async () => {
+      const { persistence, cleanup } = factory();
+      const received: ExtPublishPacket[] = [];
+
+      await persistence.registerClient("client1", (packet) => {
+        received.push(packet);
+        return Promise.resolve();
+      });
+      await persistence.subscribe("client1", {
+        topicFilter: "broadcast",
+        shareName: "",
+        qos: 1,
+      });
+
+      await Promise.all([
+        persistence.publish(
+          "sender",
+          createPacket("broadcast", "message-1", { qos: 1 }),
+        ),
+        persistence.publish(
+          "sender",
+          createPacket("broadcast", "message-2", { qos: 1 }),
+        ),
+        persistence.publish(
+          "sender",
+          createPacket("broadcast", "message-3", { qos: 1 }),
+        ),
+      ]);
+
+      const packetIds = received.map((packet) => packet.id);
+      assert.strictEqual(packetIds.length, 3);
+      assert.strictEqual(new Set(packetIds).size, 3);
+      cleanup();
+    });
+
     test(`${name} - concurrent subscribe and publish`, async () => {
       const { persistence, cleanup } = factory();
       await persistence.registerClient("client1", () => Promise.resolve());

@@ -9,7 +9,7 @@ import type {
 } from "./persistence.ts";
 import type { StorageProvider } from "./storage.ts";
 import { PacketDirection } from "./storage.ts";
-import { assert, getOrInsert, logger, Trie } from "./deps.ts";
+import { getOrInsert, logger, Trie } from "./deps.ts";
 import { MAX_PACKET_ID } from "./persistence.ts";
 
 type TrieSub = ClientSubscription & { clientId: ClientId };
@@ -64,6 +64,7 @@ export class MqttPersistence implements Persistence {
   private clientHandlerList = new Map<ClientId, Handler>();
   private trie = new Trie<TrieSub>();
   private packetIdCounters = new Map<ClientId, number>();
+  private packetIdLocks = new Map<ClientId, Promise<void>>();
   private storage: StorageProvider;
   private sharedGroupCounters = new Map<string, number>();
 
@@ -311,28 +312,43 @@ export class MqttPersistence implements Persistence {
 
   // --- Packet ID Assignment ---
   async nextPacketId(clientId: ClientId): Promise<PacketId> {
-    const currentId = this.packetIdCounters.get(clientId) || 0;
-    let nextId = currentId;
-    do {
-      nextId++;
-      if (nextId > MAX_PACKET_ID) nextId = 1;
+    const previous = this.packetIdLocks.get(clientId) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    this.packetIdLocks.set(clientId, current);
 
-      const inUseOut = await this.storage.getPendingPacket(
-        clientId,
-        PacketDirection.Outgoing,
-        nextId as PacketId,
-      );
-      const inUseAck = await this.storage.hasPendingAck(
-        clientId,
-        nextId as PacketId,
-      );
+    await previous;
+    try {
+      const currentId = this.packetIdCounters.get(clientId) || 0;
+      let nextId = currentId;
+      do {
+        nextId++;
+        if (nextId > MAX_PACKET_ID) nextId = 1;
 
-      if (!inUseOut && !inUseAck) {
-        this.packetIdCounters.set(clientId, nextId);
-        return nextId as PacketId;
+        const inUseOut = await this.storage.getPendingPacket(
+          clientId,
+          PacketDirection.Outgoing,
+          nextId as PacketId,
+        );
+        const inUseAck = await this.storage.hasPendingAck(
+          clientId,
+          nextId as PacketId,
+        );
+
+        if (!inUseOut && !inUseAck) {
+          this.packetIdCounters.set(clientId, nextId);
+          return nextId as PacketId;
+        }
+      } while (nextId !== currentId);
+      throw new Error("No unused packetId available");
+    } finally {
+      release();
+      if (this.packetIdLocks.get(clientId) === current) {
+        this.packetIdLocks.delete(clientId);
       }
-    } while (nextId !== currentId);
-    assert(false, "No unused packetId available");
+    }
   }
 
   // --- Publish Protocol Logic
@@ -371,16 +387,18 @@ export class MqttPersistence implements Persistence {
       }
     }
 
+    const dispatches: Promise<void>[] = [];
+
     for (const [clientId, subs] of directClients) {
       const { maxQos, retainAsPublished, subscriptionIdentifiers } =
         consolidateSubs(subs);
-      await this.dispatch(
+      dispatches.push(this.dispatch(
         clientId,
         packet,
         maxQos,
         retainAsPublished,
         subscriptionIdentifiers,
-      );
+      ));
     }
 
     for (const [shareName, shareClients] of sharedGroups) {
@@ -401,14 +419,16 @@ export class MqttPersistence implements Persistence {
       if (selectedClient === undefined) continue;
       const { maxQos, retainAsPublished, subscriptionIdentifiers } =
         consolidateSubs(shareClients.get(selectedClient)!);
-      await this.dispatch(
+      dispatches.push(this.dispatch(
         selectedClient,
         packet,
         maxQos,
         retainAsPublished,
         subscriptionIdentifiers,
-      );
+      ));
     }
+
+    await Promise.all(dispatches);
   }
 
   private async dispatch(
@@ -471,6 +491,7 @@ export class MqttPersistence implements Persistence {
     }
 
     const seenTopics = new Set<string>();
+    const dispatches: Promise<void>[] = [];
 
     for (const sub of subscriptions) {
       for await (
@@ -482,14 +503,16 @@ export class MqttPersistence implements Persistence {
         const subs = tempTrie.match(packet.topic);
         const { maxQos, retainAsPublished, subscriptionIdentifiers } =
           consolidateSubs(subs);
-        await this.dispatch(
+        dispatches.push(this.dispatch(
           clientId,
           packet,
           maxQos,
           retainAsPublished,
           subscriptionIdentifiers,
-        );
+        ));
       }
     }
+
+    await Promise.all(dispatches);
   }
 }
