@@ -299,6 +299,10 @@ export class Context {
       this.close();
       return false;
     }
+    if (result.reason === "backpressure") {
+      logger.debug("ctx.send: Dropping QoS 0 publish due to write backpressure");
+      return false;
+    }
     if (result.reason === "packetTooLarge") {
       if (packet.type === PacketType.publish) {
         const pubPacket = packet as PublishPacket;

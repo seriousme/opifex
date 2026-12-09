@@ -13,6 +13,7 @@ import {
   encode,
   getLengthDecoder,
   MQTTLevel,
+  PacketType,
 } from "../mqttPacket/mod.ts";
 
 import { assert } from "../utils/mod.ts";
@@ -34,7 +35,7 @@ export type SendResult =
   | { sent: true }
   | {
     sent: false;
-    reason: "packetTooLarge" | "connectionClosed";
+    reason: "packetTooLarge" | "connectionClosed" | "backpressure";
     size?: number;
   };
 
@@ -221,6 +222,14 @@ export class MqttConn {
             reason: "packetTooLarge",
             size: encoded.byteLength,
           };
+        }
+        if (
+          "qos" in data &&
+          data.type === PacketType.publish &&
+          data.qos === 0 &&
+          this.conn.isWriteBackpressured?.()
+        ) {
+          return { sent: false, reason: "backpressure" };
         }
         await this.conn.write(encoded);
         return { sent: true };
