@@ -122,7 +122,7 @@ function release() {
 
   // 4. Stage changes, commit, and create local git tag
   runCommand(
-    "git add package.json package-lock.json CHANGELOG.md",
+    "git add package.json package-lock.json CHANGELOG.md examples/public/opifex-wsclient*",
     "Staging updated release files",
   );
   runCommand(`git commit -m "${newVersion}"`, "Creating release commit");
