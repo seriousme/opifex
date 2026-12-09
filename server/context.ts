@@ -300,7 +300,9 @@ export class Context {
       return false;
     }
     if (result.reason === "backpressure") {
-      logger.debug("ctx.send: Dropping QoS 0 publish due to write backpressure");
+      logger.debug(
+        "ctx.send: Dropping QoS 0 publish due to write backpressure",
+      );
       return false;
     }
     if (result.reason === "packetTooLarge") {
