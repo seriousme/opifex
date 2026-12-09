@@ -17,6 +17,7 @@ import type {
 
 const reasonsToDisconnect: ReasonCode[] = [
   ReasonCode.topicAliasInvalid,
+  ReasonCode.protocolError,
 ];
 
 async function handlePublishError(
@@ -162,6 +163,19 @@ export async function handlePublish(
   const extPacket = packet as ExtPublishPacket;
   const qos = extPacket.qos || 0;
   const id = extPacket.id;
+
+  if (
+    extPacket.protocolLevel === 5 &&
+    extPacket.properties?.subscriptionIdentifiers !== undefined
+  ) {
+    return await handlePublishError(
+      ctx,
+      id,
+      qos,
+      ReasonCode.protocolError,
+      "Subscription Identifier is not allowed in a client PUBLISH packet",
+    );
+  }
 
   const validationError = validatePublishPacket(ctx, extPacket);
   if (validationError) {
