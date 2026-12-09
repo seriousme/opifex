@@ -36,7 +36,7 @@ export class Trie<T> {
    */
   matchChild(child: string, parts: Parts): Array<T> {
     const childNode = this.#children.get(child);
-    return childNode ? childNode._match(parts) : [];
+    return childNode ? childNode._matchFrom(parts, 0) : [];
   }
 
   /**
@@ -49,7 +49,7 @@ export class Trie<T> {
     if (parts.length > 0 && parts[0]?.charAt(0) === this.reservedPrefix) {
       return this._matchPrefix(parts);
     }
-    return this._match(parts);
+    return this._matchFrom(parts, 0);
   }
 
   /**
@@ -58,44 +58,65 @@ export class Trie<T> {
    * @returns Array of matched values
    */
   private _matchPrefix(parts: Parts): Array<T> {
-    const [first, ...rest] = parts;
+    const first = parts[0];
     if (first === undefined) return [];
 
     // Direct lookup on the reserved topic node without evaluating top-level + or #
-    return this.matchChild(first, rest);
+    const childNode = this.#children.get(first);
+    return childNode ? childNode._matchFrom(parts, 1) : [];
   }
 
   /**
-   * Internal method to match keys with wildcard support
+   * Internal method to match keys with wildcard support without allocating
+   * remaining-part arrays or concatenating intermediate result arrays.
    * @param parts Parts of the key to match
+   * @param startIndex Index of the first remaining key part
    * @returns Array of matched values
    */
-  private _match(parts: Parts): Array<T> {
-    let results: Array<T> = [];
+  private _matchFrom(parts: Parts, startIndex: number): Array<T> {
+    const results: Array<T> = [];
+    const pendingNodes: Trie<T>[] = [this];
+    const pendingIndexes: number[] = [startIndex];
 
-    // 1. Check if there is a multi-level wildcard ('#') at this level.
-    // In MQTT, 'a/#' matches 'a', 'a/b', 'a/b/c', etc.
-    const subtreeNode = this.#children.get(this.wildcardSubtree);
-    if (subtreeNode) {
-      results = results.concat(subtreeNode.#value);
+    while (pendingNodes.length > 0) {
+      const node = pendingNodes.pop()!;
+      const index = pendingIndexes.pop()!;
+
+      // Check if there is a multi-level wildcard ('#') at this level.
+      const subtreeNode = node.#children.get(node.wildcardSubtree);
+      if (subtreeNode) {
+        const subtreeValues = subtreeNode.#value;
+        for (let i = 0; i < subtreeValues.length; i++) {
+          results.push(subtreeValues[i]!);
+        }
+      }
+
+      // Reached the end of the topic: include exact values at this node.
+      if (index === parts.length) {
+        const exactValues = node.#value;
+        for (let i = 0; i < exactValues.length; i++) {
+          results.push(exactValues[i]!);
+        }
+        continue;
+      }
+
+      const first = parts[index];
+      if (first === undefined) continue;
+
+      const exactNode = node.#children.get(first);
+      if (exactNode) {
+        pendingNodes.push(exactNode);
+        pendingIndexes.push(index + 1);
+      }
+
+      const singleNode = node.#children.get(node.wildcardOne);
+      if (singleNode) {
+        pendingNodes.push(singleNode);
+        pendingIndexes.push(index + 1);
+      }
     }
 
-    // 2. Base case: we reached the end of the topic parts.
-    if (parts.length === 0) {
-      return results.concat(this.#value);
-    }
-
-    const [first, ...rest] = parts;
-    // deno-coverage-ignore
-    if (first === undefined) return [];
-
-    // 3. Exact matching child node
-    const exact = this.matchChild(first, rest);
-
-    // 4. Single-level wildcard ('+') matching child node
-    const single = this.matchChild(this.wildcardOne, rest);
-
-    return results.concat(exact, single);
+    return results;
   }
 
   /**
@@ -130,11 +151,6 @@ export class Trie<T> {
     }
   }
 
-  /**
-   * Removes a value from the trie at the specified key
-   * @param key The key to remove the value from
-   * @param value The value to remove
-   */
   /**
    * Removes a value from the trie at the specified key
    * @param key The key to remove the value from
