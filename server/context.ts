@@ -299,6 +299,12 @@ export class Context {
       this.close();
       return false;
     }
+    if (result.reason === "backpressure") {
+      logger.debug(
+        "ctx.send: Dropping QoS 0 publish due to write backpressure",
+      );
+      return false;
+    }
     if (result.reason === "packetTooLarge") {
       if (packet.type === PacketType.publish) {
         const pubPacket = packet as PublishPacket;
@@ -306,8 +312,7 @@ export class Context {
         if (pubPacket.qos === 0) {
           return false;
         }
-        //
-        this.persistence.deletePendingOutgoingPacket(
+        await this.persistence.deletePendingOutgoingPacket(
           this.clientId!,
           pubPacket.id!,
         );
@@ -333,16 +338,18 @@ export class Context {
     if (packetExists) {
       this.inflightPackets--;
       const queue = this.queuedPacketIds;
-      if (queue.size > 0) {
-        const id = queue.keys().next().value;
+      while (queue.size > 0 && this.inflightPackets < this.receiveMaximum) {
+        const id = queue.values().next().value;
+        if (id === undefined) {
+          break;
+        }
+        queue.delete(id);
         const packet = await this.persistence.getPendingOutgoingPacket(
           this.clientId!,
-          id!,
+          id,
         );
         if (packet) {
           await this.dispatch(packet);
-        } else {
-          queue.delete(id!);
         }
       }
     }
@@ -380,29 +387,30 @@ export class Context {
     }
 
     // handle queuing
-    if (this.inflightPackets === this.receiveMaximum) {
+    if (this.inflightPackets >= this.receiveMaximum) {
       // client is full
       // qos 0 we can just forget the packet
       if (qos === 0) {
         return;
       }
       const queue = this.queuedPacketIds;
-      if (queue.size === cfg.maxQueuedMessages) {
+      if (queue.size >= cfg.maxQueuedMessages) {
         // queue is also full
         if (cfg.queueStrategy === QueueMode.DiscardOldest) {
-          // remove the oldest packet in queue
-          const oldest = queue.keys().next().value;
-          if (oldest !== undefined) {
-            if (
-              await this.persistence.deletePendingOutgoingPacket(
-                this.clientId!,
-                oldest,
-              )
-            ) {
-              queue.delete(oldest);
+          while (queue.size >= cfg.maxQueuedMessages && queue.size > 0) {
+            const oldest = queue.values().next().value;
+            if (oldest === undefined) {
+              break;
             }
+            await this.persistence.deletePendingOutgoingPacket(
+              this.clientId!,
+              oldest,
+            );
+            queue.delete(oldest);
           }
-          queue.add(packet.id!);
+          if (queue.size < cfg.maxQueuedMessages) {
+            queue.add(packet.id!);
+          }
         }
         // if queueMode = DiscardNewest => just drop the packet.
         return;
@@ -432,7 +440,14 @@ export class Context {
         packet.properties.topicAlias = topicAlias;
       }
     }
-    const sent = await this.send(packet);
+    let sent = false;
+    try {
+      sent = await this.send(packet);
+    } finally {
+      if (qos > 0 && !sent) {
+        this.inflightPackets--;
+      }
+    }
     // if packet was sent update its dup value
     if (qos > 0 && sent && packet.dup !== true) {
       await this.persistence.updatePendingOutgoingPacket(
@@ -573,7 +588,7 @@ export class Context {
       );
       if (this.sessionEndsTimer) this.sessionEndsTimer.clear();
       if (this.willTimer) this.willTimer.clear();
-      await existingActiveSession.close(false);
+      await existingActiveSession.close(false, false);
     }
 
     if (this.cleanSession) {
@@ -589,6 +604,14 @@ export class Context {
       clientId,
       this.dispatch.bind(this),
     );
+
+    if (this.state !== SessionState.connecting || this.mqttConn.isClosed) {
+      await this.persistence.disconnectClient(clientId);
+      if (this.cleanSession) {
+        await this.persistence.deregisterClient(clientId);
+      }
+      return existingSession;
+    }
 
     this.state = SessionState.connected;
     Context.clientList.set(clientId, this);
@@ -637,8 +660,12 @@ export class Context {
    * clears internal timers, triggers the Will packet execution if requested,
    * and announces the client disconnection.
    * If executewill=true triggers the registered Will packet logic.
+   * @param scheduleSessionExpiry Whether to start the session expiry timer.
    */
-  async close(executewill = true): Promise<void> {
+  async close(
+    executewill = true,
+    scheduleSessionExpiry = true,
+  ): Promise<void> {
     logger.debug("server closing context while state =", this.state);
     this.timer?.clear();
     if (this.state === SessionState.closing) {
@@ -669,7 +696,7 @@ export class Context {
         Context.clientList.delete(this.clientId);
       }
     }
-    if (this.sessionEndsTimer) {
+    if (this.sessionEndsTimer && scheduleSessionExpiry) {
       // delayed deregistration, start the timer
       this.sessionEndsTimer.reset();
     }

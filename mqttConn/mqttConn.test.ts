@@ -124,3 +124,40 @@ test("MqttConn should be writable", async () => {
   await mqttConn.send(connectPacket);
   assert.deepStrictEqual(writer, connect);
 });
+
+test("MqttConn drops QoS 0 publishes when the transport is backpressured", async () => {
+  const conn = createMockConn([], new Uint8Array(24));
+  const written: Uint8Array[] = [];
+  conn.write = (data) => {
+    written.push(data);
+    return Promise.resolve();
+  };
+  conn.isWriteBackpressured = () => true;
+  const mqttConn = new MqttConn({ conn, protocolLevel: MQTTLevel.v4 });
+
+  const result = await mqttConn.send(publishPacket);
+
+  assert.deepEqual(result, { sent: false, reason: "backpressure" });
+  assert.equal(mqttConn.isClosed, false);
+  assert.equal(written.length, 0);
+});
+
+test("MqttConn still waits to write QoS 1 publishes under backpressure", async () => {
+  const conn = createMockConn([], new Uint8Array(32));
+  const written: Uint8Array[] = [];
+  conn.write = (data) => {
+    written.push(data);
+    return Promise.resolve();
+  };
+  conn.isWriteBackpressured = () => true;
+  const mqttConn = new MqttConn({ conn, protocolLevel: MQTTLevel.v4 });
+
+  const result = await mqttConn.send({
+    ...publishPacket,
+    qos: 1,
+    id: 1,
+  });
+
+  assert.deepEqual(result, { sent: true });
+  assert.equal(written.length, 1);
+});

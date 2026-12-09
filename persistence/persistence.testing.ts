@@ -173,7 +173,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
       );
 
       assert.strictEqual(received.length, 1);
-      assert.strictEqual(received[0].topic, "test/topic");
+      assert.strictEqual(received[0]!.topic, "test/topic");
       cleanup();
     });
 
@@ -269,7 +269,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
 
       // Should receive only once with highest QoS
       assert.strictEqual(received.length, 1);
-      assert.strictEqual(received[0].qos, 2);
+      assert.strictEqual(received[0]!.qos, 2);
       cleanup();
     });
 
@@ -302,8 +302,8 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
 
       assert.strictEqual(received1.length, 1);
       assert.strictEqual(received2.length, 1);
-      assert.strictEqual(received1[0].qos, 0);
-      assert.strictEqual(received2[0].qos, 1);
+      assert.strictEqual(received1[0]!.qos, 0);
+      assert.strictEqual(received2[0]!.qos, 1);
       cleanup();
     });
 
@@ -456,14 +456,14 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
         persistence.listSubscriptions(client),
       );
       assert.strictEqual(subs.length, 1);
-      assert.strictEqual(subs[0].topicFilter, "test/topic");
-      assert.strictEqual(subs[0].qos, 1);
+      assert.strictEqual(subs[0]!.topicFilter, "test/topic");
+      assert.strictEqual(subs[0]!.qos, 1);
       const inPkts = await Array.fromAsync(
         persistence.listPendingIncomingPackets(client),
       );
       assert.strictEqual(inPkts.length, 2);
-      assert.strictEqual(inPkts[0].topic, incomingQoS1pkt.topic);
-      assert.strictEqual(inPkts[0].qos, incomingQoS1pkt.qos);
+      assert.strictEqual(inPkts[0]!.topic, incomingQoS1pkt.topic);
+      assert.strictEqual(inPkts[0]!.qos, incomingQoS1pkt.qos);
       const inPkt1 = await persistence.getPendingIncomingPacket(client, 12);
       const inPkt2 = await persistence.getPendingIncomingPacket(client, 13);
       assert.deepEqual(inPkt1, inPkts[0]);
@@ -480,7 +480,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
         persistence.listPendingOutgoingPackets(client),
       );
       assert.strictEqual(outPkts.length, 2);
-      assert.strictEqual(outPkts[0].topic, outgoingQoS2pkt.topic);
+      assert.strictEqual(outPkts[0]!.topic, outgoingQoS2pkt.topic);
       const acks = await Array.fromAsync(
         persistence.listPendingAcks(client),
       );
@@ -670,7 +670,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
         persistence.listPendingOutgoingPackets("client1"),
       );
       assert.strictEqual(packets.length, 1);
-      assert.deepStrictEqual(packets[0].topic, packet.topic);
+      assert.deepStrictEqual(packets[0]!.topic, packet.topic);
 
       const deleted = await persistence.deletePendingOutgoingPacket(
         "client1",
@@ -696,7 +696,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
         persistence.listPendingIncomingPackets("client1"),
       );
       assert.strictEqual(packets.length, 1);
-      assert.deepStrictEqual(packets[0].topic, packet.topic);
+      assert.deepStrictEqual(packets[0]!.topic, packet.topic);
 
       const deleted = await persistence.deletePendingIncomingPacket(
         "client1",
@@ -768,6 +768,41 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
       for (const received of allReceived) {
         assert.strictEqual(received.length, 10);
       }
+      cleanup();
+    });
+
+    test(`${name} - concurrent fan-out assigns unique packet IDs`, async () => {
+      const { persistence, cleanup } = factory();
+      const received: ExtPublishPacket[] = [];
+
+      await persistence.registerClient("client1", (packet) => {
+        received.push(packet);
+        return Promise.resolve();
+      });
+      await persistence.subscribe("client1", {
+        topicFilter: "broadcast",
+        shareName: "",
+        qos: 1,
+      });
+
+      await Promise.all([
+        persistence.publish(
+          "sender",
+          createPacket("broadcast", "message-1", { qos: 1 }),
+        ),
+        persistence.publish(
+          "sender",
+          createPacket("broadcast", "message-2", { qos: 1 }),
+        ),
+        persistence.publish(
+          "sender",
+          createPacket("broadcast", "message-3", { qos: 1 }),
+        ),
+      ]);
+
+      const packetIds = received.map((packet) => packet.id);
+      assert.strictEqual(packetIds.length, 3);
+      assert.strictEqual(new Set(packetIds).size, 3);
       cleanup();
     });
 
@@ -950,7 +985,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
       await persistence.publish("sender", packet);
 
       assert.strictEqual(received.length, 1);
-      assert.strictEqual(received[0].payload?.length, 1024 * 1024);
+      assert.strictEqual(received[0]!.payload?.length, 1024 * 1024);
       cleanup();
     });
 
@@ -1078,7 +1113,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
 
       // Should deduplicate and use highest QoS
       assert.strictEqual(received.length, 1);
-      assert.strictEqual(received[0].qos, 1);
+      assert.strictEqual(received[0]!.qos, 1);
       cleanup();
     });
   });
@@ -1135,7 +1170,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
       // Client 1 SHOULD receive this message
       assert.strictEqual(received.length, 1);
       assert.strictEqual(
-        received[0].payload ? utf8Decoder.decode(received[0].payload) : "",
+        received[0]!.payload ? utf8Decoder.decode(received[0]!.payload) : "",
         "hello from client2",
       );
       cleanup();
@@ -1167,7 +1202,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
 
       assert.strictEqual(received.length, 1);
       // The forwarded packet MUST have retain set to false
-      assert.strictEqual(received[0].retain, false);
+      assert.strictEqual(received[0]!.retain, false);
       cleanup();
     });
 
@@ -1194,7 +1229,7 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
 
       assert.strictEqual(received.length, 1);
       // The forwarded packet MUST retain its original retain flag
-      assert.strictEqual(received[0].retain, true);
+      assert.strictEqual(received[0]!.retain, true);
       cleanup();
     });
   });
@@ -1277,14 +1312,14 @@ export function runPersistenceTestSuite(options: PersistenceFactoryOptions) {
       persistence.listPendingOutgoingPackets("client1"),
     );
     assert.strictEqual(outgoing.length, 1);
-    assert.strictEqual(outgoing[0].id, 1);
+    assert.strictEqual(outgoing[0]!.id, 1);
 
     // Verify incoming pending list filtered out expired message
     const incoming = await Array.fromAsync(
       persistence.listPendingIncomingPackets("client1"),
     );
     assert.strictEqual(incoming.length, 1);
-    assert.strictEqual(incoming[0].id, 1);
+    assert.strictEqual(incoming[0]!.id, 1);
 
     cleanup();
   });

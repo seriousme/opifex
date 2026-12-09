@@ -4,6 +4,8 @@ import { PacketType } from "../deps.ts";
 import {
   addMockClient,
   connect,
+  connect5,
+  delay,
   disconnect,
   startMockServer,
   subscribe,
@@ -58,6 +60,41 @@ test("sessionPresent is true when reconnecting with same clientId and clean=fals
     "Expected sessionPresent=true for reconnection with clean=false",
   );
   await disconnect(mqttConn2);
+});
+
+test("taking over an active session cancels its old expiry timer", async () => {
+  const { mqttConn: firstConn, mqttServer } = startMockServer();
+  const clientId = "active-session-takeover";
+
+  await connect5(firstConn, {
+    clientId,
+    clean: false,
+    properties: { sessionExpiryInterval: 1 },
+  });
+
+  const secondConn = addMockClient(mqttServer);
+  const secondConnack = await connect5(secondConn, {
+    clientId,
+    clean: false,
+    properties: { sessionExpiryInterval: 10 },
+  });
+  assert.equal(secondConnack.sessionPresent, true);
+
+  await delay(1100);
+
+  const thirdConn = addMockClient(mqttServer);
+  const thirdConnack = await connect5(thirdConn, {
+    clientId,
+    clean: false,
+    properties: { sessionExpiryInterval: 10 },
+  });
+  assert.equal(
+    thirdConnack.sessionPresent,
+    true,
+    "the old connection must not expire the replacement session",
+  );
+
+  await mqttServer.close(true);
 });
 
 test("subscriptions persist with clean=false", async () => {

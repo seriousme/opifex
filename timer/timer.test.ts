@@ -7,11 +7,12 @@ test("timer should ring", { concurrency: false }, async () => {
   const wait = 50;
   const start = Date.now();
   let end = Date.now();
-  const _timer = new Timer(() => {
+  const timer = new Timer(() => {
     end = Date.now();
   }, wait);
   await delay(wait);
   const timeDiff = end - start - wait;
+  timer.clear();
   assert.deepStrictEqual(timeDiff < 10, true);
 });
 

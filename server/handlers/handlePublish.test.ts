@@ -51,9 +51,26 @@ test("PUBLISH QoS 2 receives PUBREC", async () => {
   await disconnect(mqttConn);
 });
 
+test("PUBLISH v5 with a Subscription Identifier disconnects with protocolError", async () => {
+  const { mqttConn } = startMockServer();
+
+  await connect5(mqttConn);
+  await publish5(mqttConn, "test/topic", 0, {
+    properties: { subscriptionIdentifiers: [42] },
+    checkAcks: false,
+  });
+
+  const { value: disc } = await mqttConn.next();
+  assert.equal(disc.type, PacketType.disconnect);
+  assert.equal(disc.reasonCode, ReasonCode.protocolError);
+  const { done } = await mqttConn.next();
+  assert.equal(done, true);
+  assert.equal(mqttConn.isClosed, true);
+});
+
 test("Publish with missing isAuthorizedToPublish handler authorizes publish", async () => {
   const { mqttConn, mqttServer } = startMockServer();
-  mqttServer.handlers.isAuthorizedToPublish = undefined;
+  delete mqttServer.handlers.isAuthorizedToPublish;
 
   await connect(mqttConn);
   // Try to publish to unauthorized topic

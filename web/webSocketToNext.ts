@@ -2,6 +2,8 @@ import type { ConnAddr, ConnNext } from "../connNext/connNext.ts";
 import { BaseConnNext } from "../connNext/baseConnNext.ts";
 import { delay } from "../utils/utils.ts";
 
+const WRITE_HIGH_WATER_MARK = 64 * 1024;
+
 export class WebSocketConnNext extends BaseConnNext {
   localAddr = undefined;
   remoteAddr?: ConnAddr;
@@ -116,11 +118,14 @@ export class WebSocketConnNext extends BaseConnNext {
     this.ws.send(data.buffer as ArrayBuffer);
 
     // Check WebSocket bufferedAmount for write-backpressure
-    const HIGH_WATER_MARK = 64 * 1024;
-    while (this.ws.bufferedAmount > HIGH_WATER_MARK) {
+    while (this.ws.bufferedAmount > WRITE_HIGH_WATER_MARK) {
       if (this.isClosed()) throw new Error("WebSocket closed while writing");
       await delay(10);
     }
+  }
+
+  isWriteBackpressured(): boolean {
+    return this.ws.bufferedAmount >= WRITE_HIGH_WATER_MARK;
   }
 
   close(): void {

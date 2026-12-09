@@ -107,6 +107,10 @@ export class NodeSocketConnNext extends BaseConnNext {
     });
   }
 
+  isWriteBackpressured(): boolean {
+    return this.socket.writableLength >= this.socket.writableHighWaterMark;
+  }
+
   close(): void {
     if (!this.closed) {
       this.closed = true;
