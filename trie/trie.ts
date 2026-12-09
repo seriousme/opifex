@@ -134,19 +134,25 @@ export class Trie<T> {
    * @param value The value to add
    */
   private _add(parts: Parts, value: T): void {
-    let node: Trie<T> = this;
+     let children = this.#children;
+     let target: Trie<T> | undefined;
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
       if (part === undefined) continue;
 
-      let child = node.#children.get(part);
+       let child = children.get(part);
       if (!child) {
-        child = new Trie<T>(node.looseCompare);
-        node.#children.set(part, child);
+         child = new Trie<T>(this.looseCompare);
+         children.set(part, child);
       }
-      node = child;
+       target = child;
+       children = child.#children;
+     }
+     if (target) {
+       target.#value = target.#value.concat(value);
+     } else {
+       this.#value = this.#value.concat(value);
     }
-    node.#value = node.#value.concat(value);
   }
 
   /**

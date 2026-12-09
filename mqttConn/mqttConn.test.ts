@@ -128,8 +128,9 @@ test("MqttConn should be writable", async () => {
 test("MqttConn drops QoS 0 publishes when the transport is backpressured", async () => {
   const conn = createMockConn([], new Uint8Array(24));
   const written: Uint8Array[] = [];
-  conn.write = async (data) => {
+  conn.write = (data) => {
     written.push(data);
+    return Promise.resolve();
   };
   conn.isWriteBackpressured = () => true;
   const mqttConn = new MqttConn({ conn, protocolLevel: MQTTLevel.v4 });
@@ -144,8 +145,9 @@ test("MqttConn drops QoS 0 publishes when the transport is backpressured", async
 test("MqttConn still waits to write QoS 1 publishes under backpressure", async () => {
   const conn = createMockConn([], new Uint8Array(32));
   const written: Uint8Array[] = [];
-  conn.write = async (data) => {
+  conn.write = (data) => {
     written.push(data);
+    return Promise.resolve();
   };
   conn.isWriteBackpressured = () => true;
   const mqttConn = new MqttConn({ conn, protocolLevel: MQTTLevel.v4 });
