@@ -53,7 +53,7 @@ test("PUBLISH QoS 2 receives PUBREC", async () => {
 
 test("Publish with missing isAuthorizedToPublish handler authorizes publish", async () => {
   const { mqttConn, mqttServer } = startMockServer();
-  mqttServer.handlers.isAuthorizedToPublish = undefined;
+  delete mqttServer.handlers.isAuthorizedToPublish;
 
   await connect(mqttConn);
   // Try to publish to unauthorized topic

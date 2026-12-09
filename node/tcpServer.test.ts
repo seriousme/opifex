@@ -91,7 +91,7 @@ test("Test subscription persistence after reconnect", async () => {
   // Verify message was received
   assert.equal(received.length, 1, "Should receive one message");
   assert.equal(
-    received[0].topic,
+    received[0]!.topic,
     testTopic,
     "Should receive message on subscribed topic",
   );

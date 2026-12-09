@@ -45,12 +45,12 @@ test("handleSuback removes from pending and notifies context", () => {
     "Should notify context",
   );
   assert.deepStrictEqual(
-    ctx.receivedSubacks[0].id,
+    ctx.receivedSubacks[0]!.id,
     1,
     "Should have correct ID",
   );
   assert.deepStrictEqual(
-    ctx.receivedSubacks[0].returnCodes,
+    ctx.receivedSubacks[0]!.returnCodes,
     [0],
     "Should pass return codes",
   );
@@ -70,7 +70,7 @@ test("handleSuback handles multiple return codes", () => {
   handleSuback(ctx as never, packet);
 
   assert.deepStrictEqual(
-    ctx.receivedSubacks[0].returnCodes,
+    ctx.receivedSubacks[0]!.returnCodes,
     [0, 1, 2],
   );
 });
@@ -90,7 +90,7 @@ test("handleSuback handles subscription failure code", () => {
   handleSuback(ctx as never, packet);
 
   assert.deepStrictEqual(
-    ctx.receivedSubacks[0].returnCodes,
+    ctx.receivedSubacks[0]!.returnCodes,
     [0, SUBSCRIPTION_FAILURE],
   );
 });

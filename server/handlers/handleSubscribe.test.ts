@@ -62,7 +62,7 @@ test("SUBSCRIBE with wildcard topics works", async () => {
 
 test("SUBSCRIBE with missing isAuthorizedToSubscribe handler authorizes subscribe", async () => {
   const { mqttConn, mqttServer } = startMockServer();
-  mqttServer.handlers.isAuthorizedToSubscribe = undefined;
+  delete mqttServer.handlers.isAuthorizedToSubscribe;
 
   await connect(mqttConn);
 

@@ -365,7 +365,7 @@ test("encode Connect with username and password and will", () => {
 test("decode invalid Connect", () => {
   // Test packet with extra byte
   const longConnect = [...encodedConnect, 0];
-  longConnect[1]++;
+  longConnect[1] = longConnect[1]! + 1;
 
   assert.throws(
     () => decode(Uint8Array.from([...longConnect]), codecOptsUnknown),
@@ -375,7 +375,7 @@ test("decode invalid Connect", () => {
 
   // Test packet with invalid reserved bit
   const reservedBitConnect = [...encodedConnect];
-  reservedBitConnect[9] += 1; // set bit 0 of flags
+  reservedBitConnect[9] = reservedBitConnect[9]! + 1; // set bit 0 of flags
 
   assert.throws(
     () => decode(Uint8Array.from(reservedBitConnect), codecOptsUnknown),
@@ -385,7 +385,7 @@ test("decode invalid Connect", () => {
 
   // Test packet with invalid will
   const invalidWillQosConnect = [...encodedConnectWithWill];
-  invalidWillQosConnect[9] += 16; // set bit 4 of flags
+  invalidWillQosConnect[9] = invalidWillQosConnect[9]! + 16; // set bit 4 of flags
   // Test packet with wrong protocol name 'MQTA'
   const invalidProtocolName = [...encodedConnect];
   invalidProtocolName[7] = 65; // 'A' instead of 'T'

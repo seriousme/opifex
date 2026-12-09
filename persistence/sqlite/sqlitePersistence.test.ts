@@ -37,12 +37,12 @@ test("SqlitePersistence - Trie is correctly rebuilt (restored) from the database
   const packetsA = await Array.fromAsync(
     storage.listPendingPackets("Client_A", PacketDirection.Outgoing),
   );
-  assert.strictEqual(packetsA[0].topic, topic);
-  assert.strictEqual(packetsA[0].qos, 1);
+  assert.strictEqual(packetsA[0]!.topic, topic);
+  assert.strictEqual(packetsA[0]!.qos, 1);
   const packetsB = await Array.fromAsync(
     storage.listPendingPackets("Client_B", PacketDirection.Outgoing),
   );
-  assert.strictEqual(packetsB[0].topic, topic);
-  assert.strictEqual(packetsB[0].qos, 2);
+  assert.strictEqual(packetsB[0]!.topic, topic);
+  assert.strictEqual(packetsB[0]!.qos, 2);
   persistence.close();
 });

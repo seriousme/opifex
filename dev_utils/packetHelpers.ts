@@ -180,7 +180,7 @@ export async function subscribe(
     const results = packet.returnCodes || packet.reasonCodes;
     assert.equal(results.length, subscriptions.length, "ACK count match");
     for (let i = 0; i < results.length; i++) {
-      assert.equal(results[i], subscriptions[i].qos);
+      assert.equal(results[i], subscriptions[i]!.qos);
     }
   }
   return packet;
@@ -225,7 +225,7 @@ export async function subscribe5(
     const results = packet.returnCodes || packet.reasonCodes;
     assert.equal(results.length, subscriptions.length, "ACK count match");
     for (let i = 0; i < results.length; i++) {
-      assert.equal(results[i], subscriptions[i].qos);
+      assert.equal(results[i], subscriptions[i]!.qos);
     }
   }
   logger.debug("subscribe helper: acks ok");

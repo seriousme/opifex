@@ -31,12 +31,6 @@
     "isolatedModules": true,
     "skipLibCheck": true
   },
-  "include": [
-    "bin/*.ts",
-    "examples/*.ts",
-    //  the WebSocket client is not Deno specific, it just does not run on NodeJS
-    "web/wsClient.test.ts"
-  ],
   "exclude": [
     "dist",
     "tools",

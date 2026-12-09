@@ -54,7 +54,7 @@ test("handlePubrel delivers stored message and sends PUBCOMP", async () => {
     "Should deliver stored message",
   );
   assert.deepStrictEqual(
-    ctx.receivedPublishes[0].topic,
+    ctx.receivedPublishes[0]?.topic,
     "test/topic",
     "Should deliver correct message",
   );
