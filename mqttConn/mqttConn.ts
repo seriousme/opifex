@@ -215,14 +215,6 @@ export class MqttConn {
   async send(data: AnyPacket): Promise<SendResult> {
     if (!this._isClosed) {
       try {
-        const encoded = encode(data, this.codecOpts);
-        if (encoded.byteLength > this.codecOpts.maxOutgoingPacketSize) {
-          return {
-            sent: false,
-            reason: "packetTooLarge",
-            size: encoded.byteLength,
-          };
-        }
         if (
           "qos" in data &&
           data.type === PacketType.publish &&
@@ -230,6 +222,15 @@ export class MqttConn {
           this.conn.isWriteBackpressured?.()
         ) {
           return { sent: false, reason: "backpressure" };
+        }
+
+        const encoded = encode(data, this.codecOpts);
+        if (encoded.byteLength > this.codecOpts.maxOutgoingPacketSize) {
+          return {
+            sent: false,
+            reason: "packetTooLarge",
+            size: encoded.byteLength,
+          };
         }
         await this.conn.write(encoded);
         return { sent: true };

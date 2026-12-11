@@ -142,6 +142,23 @@ test("MqttConn drops QoS 0 publishes when the transport is backpressured", async
   assert.equal(written.length, 0);
 });
 
+test("MqttConn skips encoding QoS 0 publishes when backpressured", async () => {
+  const conn = createMockConn([], new Uint8Array(24));
+  conn.isWriteBackpressured = () => true;
+  const mqttConn = new MqttConn({ conn, protocolLevel: MQTTLevel.v4 });
+  const packet = {
+    ...publishPacket,
+    get topic(): string {
+      throw new Error("Packet should not be encoded");
+    },
+  };
+
+  const result = await mqttConn.send(packet);
+
+  assert.deepEqual(result, { sent: false, reason: "backpressure" });
+  assert.equal(mqttConn.isClosed, false);
+});
+
 test("MqttConn still waits to write QoS 1 publishes under backpressure", async () => {
   const conn = createMockConn([], new Uint8Array(32));
   const written: Uint8Array[] = [];
