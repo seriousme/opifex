@@ -33,8 +33,10 @@ export type ConnNext = {
   read(length?: number): Promise<Uint8Array | null>;
   /** the "nextStream" to write to */
   write(data: Uint8Array): Promise<void>;
-  /** Whether the transport's write buffer is currently backpressured. */
-  isWriteBackpressured?(): boolean;
+  // Returns true if the slots buffer has physical capacity
+  // (buffered data is below the configured byte budget),
+  // false if the budget is exhausted.
+  canWrite: boolean;
   /** close the connection */
   close(): void;
   /** Async Iterator for streaming per chunck */

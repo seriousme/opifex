@@ -124,8 +124,8 @@ export class WebSocketConnNext extends BaseConnNext {
     }
   }
 
-  isWriteBackpressured(): boolean {
-    return this.ws.bufferedAmount >= WRITE_HIGH_WATER_MARK;
+  get canWrite(): boolean {
+    return this.ws.bufferedAmount < WRITE_HIGH_WATER_MARK;
   }
 
   close(): void {

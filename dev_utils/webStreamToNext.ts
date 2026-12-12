@@ -34,6 +34,10 @@ export class WebStreamConnNext extends BaseConnNext {
     await this.writer.write(chunk);
   }
 
+  get canWrite(): boolean {
+    return this.writer.desiredSize !== null && this.writer.desiredSize > 0;
+  }
+
   close(): void {
     if (!this.closed) {
       this.closed = true;

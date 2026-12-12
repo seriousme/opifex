@@ -14,7 +14,7 @@ export function createMockConn(
   writerBuf: Uint8Array,
   close = () => {},
 ): ConnNext {
-  // Maak een async stream pair aan
+  // Create an async stream pair
   const { input, output } = createAsyncStreamPair();
 
   const mockAddr: ConnAddr = {
@@ -56,6 +56,9 @@ export function createMockConn(
     localAddr: mockAddr,
     read: (length) => wrapper.read(length),
     write: (data) => wrapper.write(data),
+    get canWrite() {
+      return wrapper.canWrite;
+    },
     [Symbol.asyncIterator]: () => wrapper[Symbol.asyncIterator](),
     close: () => {
       wrapper.close();

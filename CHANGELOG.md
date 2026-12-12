@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### Changed
+
+- fix: skip QoS0 encoding when backpressured
+
 ## [2.4.5] 09-12-2026
 
 ### Changed

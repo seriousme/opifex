@@ -25,6 +25,9 @@ export function createConnNextPair(): {
     localAddr: mockAddr,
     read: (length) => inputWrapper.read(length),
     write: (data) => inputWrapper.write(data),
+    get canWrite() {
+      return inputWrapper.canWrite;
+    },
     [Symbol.asyncIterator]: () => inputWrapper[Symbol.asyncIterator](),
     close: () => {
       inputWrapper.close();
@@ -37,6 +40,9 @@ export function createConnNextPair(): {
     localAddr: mockAddr,
     read: (length) => outputWrapper.read(length),
     write: (data) => outputWrapper.write(data),
+    get canWrite() {
+      return outputWrapper.canWrite;
+    },
     [Symbol.asyncIterator]: () => outputWrapper[Symbol.asyncIterator](),
     close: () => {
       outputWrapper.close();
