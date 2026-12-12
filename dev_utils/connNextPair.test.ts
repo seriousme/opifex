@@ -175,5 +175,15 @@ for (const [label, createConnNextPair] of Object.entries(pairs)) {
       assert.strictEqual(clientRead, null);
       assert.strictEqual(serverRead, null);
     });
+
+
+    await t.test("Closing either side disables writes on both sides", () => {
+      const { input, output } = asyncPair();
+
+      input.close();
+
+      assert.strictEqual(input.canWrite, false);
+      assert.strictEqual(output.canWrite, false);
+    });
   });
 }

@@ -1,9 +1,10 @@
 import { BaseConnNext } from "../connNext/baseConnNext.ts";
+import type { ConnAddr } from "../connNext/connNext.ts";
 import type { AsyncStreamEndpoint } from "./asyncStreamEndpoint.ts";
 
 export class AsyncStreamConnNext extends BaseConnNext {
-  remoteAddr = undefined;
-  localAddr = undefined;
+  remoteAddr: ConnAddr = undefined;
+  localAddr: ConnAddr = undefined;
   private reader: AsyncIterator<Uint8Array>;
   private endPoint: AsyncStreamEndpoint;
 
@@ -32,7 +33,8 @@ export class AsyncStreamConnNext extends BaseConnNext {
   }
 
   async write(chunk: Uint8Array): Promise<void> {
-    if (this.closed) {
+    if (this.closed || !this.endPoint.canWrite) {
+      this.closed = true;
       return Promise.reject(new Error("Pipe closed"));
     }
     try {
@@ -44,7 +46,7 @@ export class AsyncStreamConnNext extends BaseConnNext {
   }
 
   get canWrite(): boolean {
-    return !this.closed;
+    return !this.closed && this.endPoint.canWrite;
   }
 
   close(): void {
