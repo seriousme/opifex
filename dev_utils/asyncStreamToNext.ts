@@ -10,13 +10,9 @@ export class AsyncStreamConnNext extends BaseConnNext {
   constructor(endPoint: AsyncStreamEndpoint) {
     super();
     this.endPoint = endPoint;
-    // Haal de async iterator op uit de readable stream
     this.reader = endPoint.readable[Symbol.asyncIterator]();
   }
 
-  /**
-   * Haalt op exact moment van aanvragen één nieuwe chunk op via de iterator.
-   */
   protected async pullNextChunk(): Promise<Uint8Array | null> {
     if (this.closed) {
       return null;
@@ -45,6 +41,10 @@ export class AsyncStreamConnNext extends BaseConnNext {
       this.closed = true;
       throw err;
     }
+  }
+
+  get canWrite(): boolean {
+    return !this.closed;
   }
 
   close(): void {

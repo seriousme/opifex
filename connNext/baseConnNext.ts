@@ -11,8 +11,9 @@ export abstract class BaseConnNext implements ConnNext {
 
   abstract write(data: Uint8Array): Promise<void>;
   abstract close(): void;
+  abstract canWrite: boolean;
 
-  /** Specifiek per bron: haal pas daadwerkelijk 1 chunk op als de basisklasse erom vraagt */
+  /** pull the next chunk when the base class requests it */
   protected abstract pullNextChunk(): Promise<Uint8Array | null>;
 
   isClosed(): boolean {
@@ -29,7 +30,7 @@ export abstract class BaseConnNext implements ConnNext {
     return total;
   }
 
-  /** Zorgt ervoor dat we data ophalen op exact het moment dat het nodig is */
+  /** ensure we get data */
   private async ensureData(length?: number): Promise<void> {
     while (
       !this.closed &&
@@ -74,7 +75,7 @@ export abstract class BaseConnNext implements ConnNext {
       return null;
     }
 
-    // Onbegrensd lezen (geen lengte opgegeven)
+    // Read all (no length)
     if (length === undefined) {
       const firstChunk = this.chunks.shift()!;
       const result = firstChunk.subarray(this.queueOffset);
@@ -82,7 +83,7 @@ export abstract class BaseConnNext implements ConnNext {
       return result;
     }
 
-    // Exacte lengte uitlezen uit de buffer
+    // Read exact number of bytes from the buffer
     const bytesToTake = Math.min(length, this.getBufferedBytes());
     const result = new Uint8Array(bytesToTake);
     let bytesCopied = 0;

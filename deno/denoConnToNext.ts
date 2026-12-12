@@ -77,9 +77,9 @@ export function denoConnToNext(conn: Deno.Conn): ConnNext {
       await writer.write(data);
     },
 
-    isWriteBackpressured(): boolean {
+    get canWrite(): boolean {
       const desiredSize = writer.desiredSize;
-      return desiredSize !== null && desiredSize <= 0;
+      return desiredSize === null || desiredSize > 0;
     },
 
     /**

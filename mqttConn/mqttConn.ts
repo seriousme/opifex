@@ -219,7 +219,7 @@ export class MqttConn {
           "qos" in data &&
           data.type === PacketType.publish &&
           data.qos === 0 &&
-          this.conn.isWriteBackpressured?.()
+          (!this.conn.canWrite)
         ) {
           return { sent: false, reason: "backpressure" };
         }

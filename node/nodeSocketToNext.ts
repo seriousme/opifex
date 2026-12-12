@@ -39,14 +39,13 @@ export class NodeSocketConnNext extends BaseConnNext {
   }
 
   /**
-   * Haalt direct op verzoek een chunk op via Node's ingebouwde socket.read() mechanisme.
+   * Pull the next chunk via Node's socket.read()
    */
   protected pullNextChunk(): Promise<Uint8Array | null> {
     if (this.closed || !this.socket.readable) {
       return Promise.resolve(null);
     }
 
-    // Vraag direct om data uit de Node socket buffer
     const chunk = this.socket.read();
 
     if (chunk !== null) {
@@ -55,7 +54,7 @@ export class NodeSocketConnNext extends BaseConnNext {
       );
     }
 
-    // Als er nog geen data is ('null'), wachten we op het 'readable' (of 'end'/'close') event van Node
+    // When there is no data yet ('null'), wait for NodeJS 'readable' (or 'end'/'close') event
     return new Promise<Uint8Array | null>((resolve) => {
       const cleanup = () => {
         this.socket.off("readable", onReadable);
@@ -66,7 +65,7 @@ export class NodeSocketConnNext extends BaseConnNext {
 
       const onReadable = () => {
         cleanup();
-        // Roep zichzelf direct weer aan om de data op te halen
+        // Call itself as soon as data is available
         resolve(this.pullNextChunk());
       };
 
@@ -107,8 +106,8 @@ export class NodeSocketConnNext extends BaseConnNext {
     });
   }
 
-  isWriteBackpressured(): boolean {
-    return this.socket.writableLength >= this.socket.writableHighWaterMark;
+  get canWrite(): boolean {
+    return this.socket.writableLength < this.socket.writableHighWaterMark;
   }
 
   close(): void {
