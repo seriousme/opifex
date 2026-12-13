@@ -29,8 +29,8 @@ export type ConnAddr = NetAddr | UnixAddr | VsockAddr | undefined;
 /** connection descriptor. */
 
 export type ConnNext = {
-  /** the "nextStream" to read from */
-  read(length?: number): Promise<Uint8Array | null>;
+  /** the "nextStream" to read the next available chunk from */
+  read(): Promise<Uint8Array | null>;
   /** the "nextStream" to write to */
   write(data: Uint8Array): Promise<void>;
   // Returns true if the slots buffer has physical capacity

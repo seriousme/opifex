@@ -23,7 +23,7 @@ export function createConnNextPair(): {
   const input: ConnNext = {
     remoteAddr: mockAddr,
     localAddr: mockAddr,
-    read: (length) => inputWrapper.read(length),
+    read: () => inputWrapper.read(),
     write: (data) => inputWrapper.write(data),
     get canWrite() {
       return inputWrapper.canWrite;
@@ -38,7 +38,7 @@ export function createConnNextPair(): {
   const output: ConnNext = {
     remoteAddr: mockAddr,
     localAddr: mockAddr,
-    read: (length) => outputWrapper.read(length),
+    read: () => outputWrapper.read(),
     write: (data) => outputWrapper.write(data),
     get canWrite() {
       return outputWrapper.canWrite;

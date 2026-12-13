@@ -67,6 +67,27 @@ test("MqttConn should act as asyncIterator", async () => {
   assert.deepStrictEqual(packets[2], disconnectPacket, "has disconnect packet");
 });
 
+test("MqttConn reads packets spanning multiple chunks", async () => {
+  const connect = encode(connectPacket, codecOptsV4);
+  const publish = encode(publishPacket, codecOptsV4);
+  const split = [
+    connect.slice(0, 5),
+    Uint8Array.from([...connect.slice(5), ...publish]),
+  ];
+
+  const conn = createMockConn(split, new Uint8Array());
+  const mqttConn = new MqttConn({ conn, protocolLevel: MQTTLevel.v4 });
+
+  const packets: AnyPacket[] = [];
+  for await (const packet of mqttConn) {
+    packets.push(packet);
+  }
+
+  assert.deepStrictEqual(packets.length, 2);
+  assert.deepStrictEqual(packets[0], connectPacket);
+  assert.deepStrictEqual(packets[1], publishPacket);
+});
+
 test("MqttConn should close on malformed length", async () => {
   const conn = createMockConn([new Uint8Array([1, 175])], new Uint8Array());
   const mqttConn = new MqttConn({ conn });

@@ -108,13 +108,13 @@ for (const [label, createConnNextPair] of Object.entries(pairs)) {
 
       // 1. Write & read Chunk 1 sequentially
       await input.write(encoder.encode("Chunk 1"));
-      const result1 = await input.read("Chunk 1".length);
+      const result1 = await input.read();
       assert.notStrictEqual(result1, null);
       assert.strictEqual(decoder.decode(result1!), "Chunk 1");
 
       // 2. Write & read Chunk 2 sequentially
       await input.write(encoder.encode("Chunk 2"));
-      const result2 = await input.read("Chunk 2".length);
+      const result2 = await input.read();
       assert.notStrictEqual(result2, null);
       assert.strictEqual(decoder.decode(result2!), "Chunk 2");
 
