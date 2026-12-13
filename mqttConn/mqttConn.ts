@@ -42,8 +42,11 @@ export type SendResult =
 class PacketChunkReader {
   private chunks: Uint8Array[] = [];
   private chunkOffset = 0;
+  private conn: ConnNext;
 
-  constructor(private conn: ConnNext) {}
+  constructor(conn: ConnNext) {
+    this.conn = conn;
+  }
 
   private getBufferedBytes(): number {
     let total = 0;
