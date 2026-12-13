@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+### Changed
+
 ## [2.4.6] 13-12-2026
 
 ### Changed
