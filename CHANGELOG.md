@@ -2,9 +2,12 @@
 
 ## [Unreleased]
 
+## [2.4.6] 13-12-2026
+
 ### Changed
 
 - fix: skip QoS0 encoding when backpressured
+- fix: simplification of mqttConn and connNext
 
 ## [2.4.5] 09-12-2026
 
