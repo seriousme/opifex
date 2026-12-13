@@ -176,7 +176,6 @@ for (const [label, createConnNextPair] of Object.entries(pairs)) {
       assert.strictEqual(serverRead, null);
     });
 
-
     await t.test("Closing either side disables writes on both sides", () => {
       const { input, output } = asyncPair();
 

@@ -1,6 +1,5 @@
-import type { ConnAddr, ConnNext } from "../connNext/connNext.ts";
-import { createAsyncStreamPair } from "./asyncStreamPair.ts";
-import { AsyncStreamConnNext } from "./asyncStreamToNext.ts";
+import type { ConnNext } from "../connNext/connNext.ts";
+import { createConnNextPair } from "./asyncStreamPairToNext.ts";
 
 /**
  * Creates an in-memory mock ConnNext object for unit testing.
@@ -14,14 +13,8 @@ export function createMockConn(
   writerBuf: Uint8Array,
   close = () => {},
 ): ConnNext {
-  // Create an async stream pair
-  const { input, output } = createAsyncStreamPair();
-
-  const mockAddr: ConnAddr = {
-    transport: "tcp",
-    hostname: "127.0.0.1",
-    port: 1883,
-  };
+  // Create an async connNext stream pair
+  const { input, output } = createConnNextPair();
 
   // Push all input directly to the input of the StreamPair
   (async () => {
@@ -29,41 +22,28 @@ export function createMockConn(
       for (const buf of readerBuffs) {
         await input.write(buf);
       }
-      input.close();
+      // Yield so an immediate outbound write in the mock consumer is delivered
+      // before EOF closes the whole in-memory pair.
+      setTimeout(() => input.close(), 0);
     } catch {
       // ignore errors
     }
   })();
 
-  // Capture written data and store it in the write buffer
-  (async () => {
-    try {
-      let writerPos = 0;
-      for await (const chunk of input.readable) {
-        writerBuf.set(chunk, writerPos);
-        writerPos += chunk.byteLength;
-      }
-    } catch {
-      // ignore errors
-    }
-  })();
-
-  // Return a ConnNext wrapper connected to the output side
-  const wrapper = new AsyncStreamConnNext(output);
-
-  return {
-    remoteAddr: mockAddr,
-    localAddr: mockAddr,
-    read: (length) => wrapper.read(length),
-    write: (data) => wrapper.write(data),
-    get canWrite() {
-      return wrapper.canWrite;
-    },
-    [Symbol.asyncIterator]: () => wrapper[Symbol.asyncIterator](),
-    close: () => {
-      wrapper.close();
-      output.close();
-      close();
-    },
+  // Capture written data directly so it is independent of stream scheduling.
+  const outputWrite = output.write.bind(output);
+  let writerPos = 0;
+  output.write = (chunk: Uint8Array): Promise<void> => {
+    writerBuf.set(chunk, writerPos);
+    writerPos += chunk.byteLength;
+    return outputWrite(chunk);
   };
+
+  const outputClose = output.close.bind(output);
+  output.close = () => {
+    outputClose();
+    close();
+  };
+
+  return output;
 }
