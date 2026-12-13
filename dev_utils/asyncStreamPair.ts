@@ -89,6 +89,9 @@ export function createAsyncStreamPair(): {
   return {
     input: {
       readable: queueA,
+      get canWrite() {
+        return !closed;
+      },
       write: (chunk: Uint8Array): Promise<void> => {
         if (closed) throw new Error("Stream is closed");
         queueB.push(chunk);
@@ -98,6 +101,9 @@ export function createAsyncStreamPair(): {
     },
     output: {
       readable: queueB,
+      get canWrite() {
+        return !closed;
+      },
       write: (chunk: Uint8Array): Promise<void> => {
         if (closed) throw new Error("Stream is closed");
         queueA.push(chunk);

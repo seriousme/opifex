@@ -39,31 +39,74 @@ export type SendResult =
     size?: number;
   };
 
-/**
- * Read a single byte from the connection
- * @param conn Connection to read from
- * @returns Single byte as number
- * @throws Error if EOF reached unexpectedly
- */
-async function readByte(conn: ConnNext): Promise<number> {
-  const buff = await conn.read(1);
-  assert(buff !== null, MqttConnError.UnexpectedEof);
-  assert(buff !== undefined, MqttConnError.UnexpectedEof);
-  assert(buff.byteLength !== 0, MqttConnError.UnexpectedEof);
-  return buff[0] || 0;
-}
+class PacketChunkReader {
+  private chunks: Uint8Array[] = [];
+  private chunkOffset = 0;
+  private conn: ConnNext;
 
-/**
- * Read exact number of bytes into buffer
- * @param conn Connection to read from
- * @param buf Buffer to read into
- * @throws Error if EOF reached unexpectedly
- */
-async function readFull(conn: ConnNext, length: number): Promise<Uint8Array> {
-  const buff = await conn.read(length);
-  assert(buff !== null, MqttConnError.UnexpectedEof);
-  assert(buff.byteLength === length, MqttConnError.UnexpectedEof);
-  return buff;
+  constructor(conn: ConnNext) {
+    this.conn = conn;
+  }
+
+  private getBufferedBytes(): number {
+    let total = 0;
+    for (let index = 0; index < this.chunks.length; index++) {
+      total += index === 0
+        ? this.chunks[index]!.byteLength - this.chunkOffset
+        : this.chunks[index]!.byteLength;
+    }
+    return total;
+  }
+
+  async readExact(length: number): Promise<Uint8Array | null> {
+    if (length === 0) return new Uint8Array(0);
+
+    while (this.getBufferedBytes() < length) {
+      const chunk = await this.conn.read();
+      if (chunk === null || chunk.byteLength === 0) return null;
+      this.chunks.push(chunk);
+    }
+
+    if (this.chunks.length === 1) {
+      const chunk = this.chunks[0]!;
+      const available = chunk.byteLength - this.chunkOffset;
+      if (length <= available) {
+        const start = this.chunkOffset;
+        const end = start + length;
+        if (length === available) {
+          this.chunks.shift();
+          this.chunkOffset = 0;
+        } else {
+          this.chunkOffset = end;
+        }
+        return chunk.subarray(start, end);
+      }
+    }
+
+    const result = new Uint8Array(length);
+    let resultOffset = 0;
+    while (resultOffset < length && this.chunks.length > 0) {
+      const chunk = this.chunks[0]!;
+      const available = chunk.byteLength - this.chunkOffset;
+      const bytesToCopy = Math.min(length - resultOffset, available);
+      result.set(
+        chunk.subarray(
+          this.chunkOffset,
+          this.chunkOffset + bytesToCopy,
+        ),
+        resultOffset,
+      );
+      resultOffset += bytesToCopy;
+
+      if (bytesToCopy === available) {
+        this.chunks.shift();
+        this.chunkOffset = 0;
+      } else {
+        this.chunkOffset += bytesToCopy;
+      }
+    }
+    return result;
+  }
 }
 
 /**
@@ -77,16 +120,20 @@ export async function readPacket(
   conn: ConnNext,
   codecOpts: CodecOpts,
   maxConnectPacketSize: number,
+  reader: PacketChunkReader = new PacketChunkReader(conn),
 ): Promise<AnyPacket> {
   // fixed header is 1 byte of type + flags
   // + a maximum of 4 bytes to encode the remaining length
   const decodeLength = getLengthDecoder();
-  const firstByte = await readByte(conn);
+  const firstByteBuffer = await reader.readExact(1);
+  assert(firstByteBuffer !== null, MqttConnError.UnexpectedEof);
+  const firstByte = firstByteBuffer[0] || 0;
   const isConnect = (firstByte >> 4) === 1;
   let result: LengthDecoderResult;
   do {
-    const byte = await readByte(conn);
-    result = decodeLength(byte);
+    const lengthByteBuffer = await reader.readExact(1);
+    assert(lengthByteBuffer !== null, MqttConnError.UnexpectedEof);
+    result = decodeLength(lengthByteBuffer[0] || 0);
   } while (!result.done);
 
   const remainingLength = result.length;
@@ -101,8 +148,9 @@ export async function readPacket(
     remainingLength < maxIncomingPacketSize - 1,
     MqttConnError.packetTooLarge,
   );
-  // read the rest of the packet
-  const packetBuf = await readFull(conn, remainingLength);
+  // read the rest of the packet without consuming other packets from the stream
+  const packetBuf = await reader.readExact(remainingLength);
+  assert(packetBuf !== null, MqttConnError.UnexpectedEof);
   const packet = decodePayload(firstByte, packetBuf, codecOpts);
   assert(packet !== null, MqttConnError.UnexpectedEof);
   return packet;
@@ -118,6 +166,7 @@ export class MqttConn {
   readonly maxConnectPacketSize: number;
   /** codecOpts */
   codecOpts: CodecOpts;
+  private packetReader: PacketChunkReader;
   /** Reason for connection closure if any */
   private _reason: string | undefined = undefined;
   /** Whether connection is closed */
@@ -147,6 +196,7 @@ export class MqttConn {
         DEFAULT_MAX_PACKETSIZE,
       protocolLevel: options.protocolLevel ?? MQTTLevel.unknown,
     };
+    this.packetReader = new PacketChunkReader(this.conn);
   }
 
   /** Get reason for connection closure */
@@ -176,6 +226,7 @@ export class MqttConn {
           this.conn,
           this.codecOpts,
           this.maxConnectPacketSize,
+          this.packetReader,
         );
       } catch (err) {
         if (err instanceof Error) {

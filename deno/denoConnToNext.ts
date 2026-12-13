@@ -26,44 +26,17 @@ export function denoConnToNext(conn: Deno.Conn): ConnNext {
     remoteAddr: formatAddr(conn.remoteAddr),
     localAddr: formatAddr(conn.localAddr),
 
-    /**
-     * Read exactly 'length' bytes directly into a Uint8Array buffer
-     */
-    async read(length?: number): Promise<Uint8Array | null> {
+    /** Read the next available chunk. */
+    async read(): Promise<Uint8Array | null> {
       try {
-        // If no length is provided, read a default chunk size (e.g., 64KB)
-        const bytesToRead = length ?? 65536;
-        let buffer = new Uint8Array(bytesToRead);
-        let bytesRead = 0;
-
-        while (bytesRead < bytesToRead) {
-          // Pass the unfilled section of the buffer to Deno's kernel reader
-          const view = new Uint8Array(
-            buffer.buffer,
-            buffer.byteOffset + bytesRead,
-            bytesToRead - bytesRead,
-          );
-
-          const { value, done } = await reader.read(view);
-
-          if (done) {
-            // Connection closed before all data could be read
-            if (bytesRead === 0) return null;
-            // Return any partial data read prior to closure
-            return buffer.subarray(0, bytesRead);
-          }
-
-          // BYOB returns the populated ArrayBufferView
-          buffer = new Uint8Array(value.buffer);
-          bytesRead += value.byteLength;
-
-          // If no explicit length was requested, return the first chunk immediately
-          if (length === undefined) {
-            return buffer.subarray(0, bytesRead);
-          }
-        }
-
-        return buffer;
+        const buffer = new Uint8Array(65536);
+        const { value, done } = await reader.read(buffer);
+        if (!value) return null;
+        const chunk = value.byteLength === buffer.byteLength
+          ? value
+          : value.subarray(0, value.byteLength);
+        if (done && chunk.byteLength === 0) return null;
+        return chunk;
       } catch {
         return null;
       }
