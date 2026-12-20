@@ -2,7 +2,7 @@
 
 ## [Unreleased]
 
-###Changed
+### Changed
 
 ## [2.4.7] 20-12-2026
 
