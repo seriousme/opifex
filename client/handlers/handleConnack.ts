@@ -32,7 +32,17 @@ export async function handleConnack(ctx: Context, packet: ConnackPacket) {
     ctx.unresolvedConnect?.resolve(result);
     // start transmitting packets that were queued before
     for await (const packet of ctx.store.pendingOutgoingPackets()) {
-      await ctx.send(packet);
+      try {
+        await ctx.send(packet);
+      } catch (error) {
+        if (!(error instanceof Error)) {
+          throw error;
+        }
+        if (packet.id === undefined) {
+          throw error;
+        }
+        ctx.failPendingOperation(packet.id, error);
+      }
     }
     return;
   }

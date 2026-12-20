@@ -72,21 +72,52 @@ test("should reject pending promises and throw when closed", async () => {
   assert.throws(() => iterable.next(), /Closed/);
 });
 
-test("should apply backpressure when buffer size is exceeded", async () => {
-  // Set a very small buffer size of 1 to easily trigger backpressure
+test("should apply backpressure until a buffered item is consumed", async () => {
   const iterable = new BufferedAsyncIterable<number>(1);
-
-  // First item fills the queue size to 1 (equal to bufferSize, no backpressure yet)
   iterable.push(1);
-
-  // Second item exceeds bufferSize (size becomes 2), returning a backpressure promise
   const backpressurePromise = iterable.push(2);
+  assert.ok(backpressurePromise instanceof Promise);
 
-  assert.ok(
-    backpressurePromise instanceof Promise,
-    "Should return a promise due to backpressure",
-  );
+  let pushCompleted = false;
+  void backpressurePromise.then(() => {
+    pushCompleted = true;
+  });
+  await Promise.resolve();
+  assert.strictEqual(pushCompleted, false);
 
-  // Wait for the backpressure timeout to resolve (proportional to buffer size, 2ms)
+  assert.strictEqual(iterable.next(), 1);
   await backpressurePromise;
+  assert.strictEqual(iterable.next(), 2);
+});
+
+test("should preserve order with multiple producers waiting for capacity", async () => {
+  const iterable = new BufferedAsyncIterable<number>(1);
+  iterable.push(1);
+  const secondPush = iterable.push(2);
+  const thirdPush = iterable.push(3);
+
+  assert.ok(secondPush instanceof Promise);
+  assert.ok(thirdPush instanceof Promise);
+
+  assert.strictEqual(iterable.next(), 1);
+  await secondPush;
+  assert.strictEqual(iterable.next(), 2);
+  await thirdPush;
+  assert.strictEqual(iterable.next(), 3);
+});
+
+test("should reject blocked producers when closed", async () => {
+  const iterable = new BufferedAsyncIterable<number>(1);
+  iterable.push(1);
+  const blockedPush = iterable.push(2);
+
+  assert.ok(blockedPush instanceof Promise);
+  iterable.close("stopped");
+
+  await assert.rejects(blockedPush, /stopped/);
+  assert.throws(() => iterable.push(3), /stopped/);
+});
+
+test("should reject a non-positive buffer size", () => {
+  assert.throws(() => new BufferedAsyncIterable<number>(0), RangeError);
 });

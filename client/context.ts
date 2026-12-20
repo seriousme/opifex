@@ -25,6 +25,7 @@ import { handlePacket } from "./handlers/handlePacket.ts";
 import { ConnectionState } from "./ConnectionState.ts";
 import type { Client } from "./client.ts";
 import { assert } from "../utils/assert.ts";
+import type { SendResult } from "../mqttConn/mqttConn.ts";
 
 /**
  * packets not allowed during authentication
@@ -107,7 +108,19 @@ export class Context {
       packet.protocolLevel = MQTTLevel.v4;
     }
     this.protocolLevel = packet.protocolLevel;
-    await this.mqttConn?.send(packet);
+    const result = await this.mqttConn?.send(packet);
+    if (!result?.sent) {
+      const error = new Error(
+        `Failed to send MQTT CONNECT packet: ${
+          result?.reason ?? "connection unavailable"
+        }`,
+      );
+      if (result?.reason === "packetTooLarge") {
+        this.connectionState = ConnectionState.disconnecting;
+        this.unresolvedConnect?.reject(error);
+      }
+      throw error;
+    }
     const keepAlive = packet.keepAlive || 0;
     if (keepAlive > 0) {
       this.setPingTimer(keepAlive);
@@ -132,33 +145,47 @@ export class Context {
     }
   }
 
-  async send(packet: AnyPacket) {
+  async send(packet: AnyPacket): Promise<SendResult | undefined> {
     logger.debug("client.ctx.send", this.#connectionState, { packet });
-    if (!this.mqttConn?.isClosed) {
+    if (this.mqttConn && !this.mqttConn.isClosed) {
       if (this.connectionState === ConnectionState.connected) {
-        await this.mqttConn?.send(packet);
-        this.pingTimer?.reset();
-        return;
+        return await this.sendPacket(packet);
       }
       if (
         this.connectionState === ConnectionState.connecting &&
         packet.type === PacketType.auth
       ) {
-        await this.mqttConn?.send(packet);
-        this.pingTimer?.reset();
-        return;
+        return await this.sendPacket(packet);
       }
       if (
         this.connectionState === ConnectionState.authenticating &&
         !blockedDuringAuthentication(packet.type)
       ) {
-        await this.mqttConn?.send(packet);
-        this.pingTimer?.reset();
-        return;
+        return await this.sendPacket(packet);
       }
     }
     logger.debug("not connected");
     this.pingTimer?.clear();
+    return undefined;
+  }
+
+  private async sendPacket(packet: AnyPacket): Promise<SendResult> {
+    const conn = this.mqttConn;
+    if (!conn || conn.isClosed) {
+      return { sent: false, reason: "connectionClosed" };
+    }
+    const result = await conn.send(packet);
+    if (
+      !result.sent &&
+      result.reason !== "connectionClosed"
+    ) {
+      const size = result.size === undefined ? "" : ` (${result.size} bytes)`;
+      throw new Error(`Failed to send MQTT packet: ${result.reason}${size}`);
+    }
+    if (result.sent) {
+      this.pingTimer?.reset();
+    }
+    return result;
   }
 
   sendPing() {
@@ -205,6 +232,46 @@ export class Context {
     this.pingTimer?.clear();
   }
 
+  failPendingOperations(error: Error): void {
+    for (
+      const unresolved of [
+        this.unresolvedPublish,
+        this.unresolvedSubscribe,
+        this.unresolvedUnSubscribe,
+      ]
+    ) {
+      for (const deferred of unresolved.values()) {
+        deferred.reject(error);
+      }
+      unresolved.clear();
+    }
+  }
+
+  failPendingOperation(id: PacketId, error: Error): void {
+    this.store.pendingOutgoing.delete(id);
+    this.store.pendingAckOutgoing.delete(id);
+
+    let hasWaitingCaller = false;
+    for (
+      const unresolved of [
+        this.unresolvedPublish,
+        this.unresolvedSubscribe,
+        this.unresolvedUnSubscribe,
+      ]
+    ) {
+      const deferred = unresolved.get(id);
+      if (deferred) {
+        unresolved.delete(id);
+        deferred.reject(error);
+        hasWaitingCaller = true;
+      }
+    }
+
+    if (!hasWaitingCaller) {
+      queueMicrotask(() => this.#client.onError(error));
+    }
+  }
+
   async receivePublish(packet: PublishPacket) {
     await this.#client.onPacket(packet);
   }
@@ -213,14 +280,27 @@ export class Context {
     const qos = packet.qos || 0;
     if (qos === 0) {
       packet.id = 0;
-      await this.send(packet);
+      const result = await this.send(packet);
+      if (!result?.sent) {
+        throw new Error(
+          `QoS 0 publish was not sent: ${
+            result?.reason ?? "client is not connected"
+          }`,
+        );
+      }
       return;
     }
     packet.id = await this.store.nextId();
     this.store.pendingOutgoing.set(packet.id, packet);
     const deferred = new Deferred<void>();
     this.unresolvedPublish.set(packet.id, deferred);
-    await this.send(packet);
+    try {
+      await this.send(packet);
+    } catch (error) {
+      this.store.pendingOutgoing.delete(packet.id);
+      this.unresolvedPublish.delete(packet.id);
+      throw error;
+    }
     return deferred.promise;
   }
 
@@ -229,7 +309,13 @@ export class Context {
     this.store.pendingOutgoing.set(packet.id, packet);
     const deferred = new Deferred<ReturnCodes>();
     this.unresolvedSubscribe.set(packet.id, deferred);
-    await this.send(packet);
+    try {
+      await this.send(packet);
+    } catch (error) {
+      this.store.pendingOutgoing.delete(packet.id);
+      this.unresolvedSubscribe.delete(packet.id);
+      throw error;
+    }
     return deferred.promise;
   }
 
@@ -238,24 +324,34 @@ export class Context {
     this.store.pendingOutgoing.set(packet.id, packet);
     const deferred = new Deferred<void>();
     this.unresolvedUnSubscribe.set(packet.id, deferred);
-    await this.send(packet);
+    try {
+      await this.send(packet);
+    } catch (error) {
+      this.store.pendingOutgoing.delete(packet.id);
+      this.unresolvedUnSubscribe.delete(packet.id);
+      throw error;
+    }
     return deferred.promise;
   }
 
-  receivePuback(id: PacketId): boolean {
+  receivePuback(id: PacketId, error?: Error): boolean {
     const unresolvedMap = this.unresolvedPublish;
     if (unresolvedMap.has(id)) {
       const deferred = unresolvedMap.get(id);
       unresolvedMap.delete(id);
-      deferred?.resolve();
+      if (error) {
+        deferred?.reject(error);
+      } else {
+        deferred?.resolve();
+      }
       return true;
     }
     return false;
   }
 
   // just an alias to clarify protocol flow
-  receivePubcomp(id: PacketId): boolean {
-    return this.receivePuback(id);
+  receivePubcomp(id: PacketId, error?: Error): boolean {
+    return this.receivePuback(id, error);
   }
 
   receiveSuback(id: PacketId, returnCodes: ReturnCodes): boolean {

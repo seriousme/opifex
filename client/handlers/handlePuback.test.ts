@@ -6,6 +6,7 @@ import type { PubackPacket } from "../deps.ts";
 
 function createMockContext() {
   const receivedIds: number[] = [];
+  const receivedErrors: Error[] = [];
   return {
     protocolLevel: 4 as const,
     store: {
@@ -13,11 +14,13 @@ function createMockContext() {
       pendingIncoming: new Map(),
       pendingAckOutgoing: new Map(),
     },
-    receivePuback: (id: number) => {
+    receivePuback: (id: number, error?: Error) => {
       receivedIds.push(id);
+      if (error) receivedErrors.push(error);
       return true;
     },
     receivedIds,
+    receivedErrors,
   };
 }
 
@@ -82,18 +85,23 @@ test("handlePuback processes multiple PUBACKs correctly", () => {
   assert.deepStrictEqual(ctx.receivedIds, [2]);
 });
 
-test("handlePuback processes V5 publish rejection", () => {
+test("handlePuback rejects the publish promise on V5 rejection", () => {
   const ctx = createMockContext();
   const reasonCode = ReasonCode.notAuthorized;
   ctx.store.pendingOutgoing.set(2, {
     type: PacketType.publish,
     topic: "Test Puback",
   });
-  assert.throws(() =>
-    handlePuback(ctx as never, {
-      type: PacketType.puback,
-      protocolLevel: 5,
-      id: 2,
-      reasonCode,
-    } as PubackPacket), Error(ReasonCodeByNumber[reasonCode]));
+  handlePuback(ctx as never, {
+    type: PacketType.puback,
+    protocolLevel: 5,
+    id: 2,
+    reasonCode,
+  } as PubackPacket);
+
+  assert.equal(ctx.receivedIds[0], 2);
+  assert.equal(
+    ctx.receivedErrors[0]?.message,
+    ReasonCodeByNumber[reasonCode],
+  );
 });
