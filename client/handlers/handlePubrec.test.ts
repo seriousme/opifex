@@ -6,6 +6,7 @@ import type { PubrecPacket } from "../deps.ts";
 
 function createMockContext() {
   const sentPackets: unknown[] = [];
+  const receivedErrors: Error[] = [];
   return {
     protocolLevel: 4 as const,
     store: {
@@ -16,7 +17,11 @@ function createMockContext() {
     send: (packet: unknown) => {
       sentPackets.push(packet);
     },
+    receivePuback: (_id: number, error?: Error) => {
+      if (error) receivedErrors.push(error);
+    },
     sentPackets,
+    receivedErrors,
   };
 }
 
@@ -102,18 +107,20 @@ test("handlePubrec stores PUBREL packet for retransmission", async () => {
   );
 });
 
-test("handlePuback processes V5 publish rejection", () => {
+test("handlePubrec rejects the publish promise on V5 rejection", async () => {
   const ctx = createMockContext();
   const reasonCode = ReasonCode.notAuthorized;
   ctx.store.pendingOutgoing.set(2, {
     type: PacketType.publish,
     topic: "Test Pubrec",
   });
-  assert.rejects(() =>
-    handlePubrec(ctx as never, {
-      type: PacketType.pubrec,
-      protocolLevel: 5,
-      id: 2,
-      reasonCode,
-    } as PubrecPacket), Error(ReasonCodeByNumber[reasonCode]));
+  await handlePubrec(ctx as never, {
+    type: PacketType.pubrec,
+    protocolLevel: 5,
+    id: 2,
+    reasonCode,
+  } as PubrecPacket);
+
+  assert.equal(ctx.store.pendingOutgoing.has(2), false);
+  assert.equal(ctx.receivedErrors[0]?.message, ReasonCodeByNumber[reasonCode]);
 });

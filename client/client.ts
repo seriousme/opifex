@@ -301,6 +301,9 @@ export class Client {
     if (isReconnect === false) {
       this.ctx.unresolvedConnect?.reject(lastMessage);
     }
+    this.ctx.failPendingOperations(
+      lastMessage.message ? lastMessage : new Error("Client disconnected"),
+    );
   }
 
   /**
@@ -345,6 +348,7 @@ export class Client {
    * Publishes a message to the MQTT broker
    * @param params - Publish parameters including topic and payload
    * @returns Promise that resolves when published
+   * @throws If the message cannot be sent or the broker rejects it
    */
   async publish(params: PublishParameters): Promise<void> {
     const packet: PublishPacket = {
@@ -372,6 +376,8 @@ export class Client {
 
   /**
    * Gets an async iterator for received messages
+   * Packet processing pauses when the message buffer is full until the
+   * consumer reads more messages.
    * @returns AsyncGenerator yielding received publish packets
    */
   messages(): AsyncIterable<PublishPacket> {

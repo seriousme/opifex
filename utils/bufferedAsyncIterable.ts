@@ -2,28 +2,33 @@ import { Deferred } from "./deferred.ts";
 import { ArrayQueue } from "./queue.ts";
 
 /**
- * An Async Queue is a queue that can be used to push items to it and then wait
- * for them to be consumed.
+ * A bounded async iterable that applies backpressure when its buffer is full.
  *
  * @example
  * ```ts
- * const queue = new AsyncQueue<string>();
- * queue.push("hello");
- * for await (const item of queue) {
+ * const messages = new BufferedAsyncIterable<string>();
+ * await messages.push("hello");
+ * for await (const item of messages) {
  *   console.log(item); // "hello"
  * }
  * ```
  */
 export class BufferedAsyncIterable<T> implements AsyncIterable<T> {
-  private buffer: ArrayQueue<T>;
-  private bufferSize: number;
-
+  private readonly buffer = new ArrayQueue<T>();
+  private readonly pendingPushes = new ArrayQueue<{
+    item: T;
+    deferred: Deferred<void>;
+  }>();
+  private readonly bufferSize: number;
   private done = false;
+  private closeReason = "closed";
 
   #next?: Deferred<T> | undefined;
 
-  constructor(bufferSize: number = 2048) {
-    this.buffer = new ArrayQueue();
+  constructor(bufferSize = 2048) {
+    if (!Number.isSafeInteger(bufferSize) || bufferSize < 1) {
+      throw new RangeError("bufferSize must be a positive integer");
+    }
     this.bufferSize = bufferSize;
   }
 
@@ -34,40 +39,52 @@ export class BufferedAsyncIterable<T> implements AsyncIterable<T> {
   }
 
   next(): T | Promise<T> {
-    // await nextTick();
     if (this.buffer.size() > 0) {
-      return this.buffer.dequeue()!;
+      const item = this.buffer.dequeue()!;
+      const pendingPush = this.pendingPushes.dequeue();
+      if (pendingPush) {
+        this.buffer.enqueue(pendingPush.item);
+        pendingPush.deferred.resolve();
+      }
+      return item;
     } else if (this.done) {
       throw new Error("Closed");
-    } else if (!this.#next) {
-      this.#next = new Deferred<T>();
     }
+    this.#next ??= new Deferred<T>();
     return this.#next.promise;
   }
 
   close(reason = "closed"): void {
+    if (this.done) return;
     this.done = true;
-    if (this.#next) {
-      this.#next.reject(new Error(reason));
+    this.closeReason = reason;
+    const error = new Error(reason);
+    this.#next?.reject(error);
+    this.#next = undefined;
+    while (this.pendingPushes.size() > 0) {
+      this.pendingPushes.dequeue()!.deferred.reject(error);
     }
   }
 
   readonly push = (item: T): void | Promise<void> => {
+    if (this.done) {
+      throw new Error(this.closeReason);
+    }
     if (this.#next) {
       this.#next.resolve(item);
       this.#next = undefined;
       return;
     }
-    this.buffer.enqueue(item);
-    if (this.buffer.size() > this.bufferSize) {
-      // If our current buffer has grown greater than the allowed size we adaptively
-      // wait for an amount of milliseconds proportional to the size of the buffer.
-      // This ensures backpressure is applied to the producer that is pushing items
-      // into the queue. Note that this might be an exceedingly simple heuristic,
-      // a PID (Proportional-Integral-Derivative) controller could be used to improve
-      // the responsiveness of the system.
-      return new Promise((resolve) => setTimeout(resolve, this.buffer.size()));
+    if (
+      this.buffer.size() < this.bufferSize &&
+      this.pendingPushes.isEmpty()
+    ) {
+      this.buffer.enqueue(item);
+      return;
     }
+    const deferred = new Deferred<void>();
+    this.pendingPushes.enqueue({ item, deferred });
+    return deferred.promise;
   };
 
   get isDone(): boolean {
