@@ -4,6 +4,12 @@
 
 ### Changed
 
+## [2.4.7] 20-12-2026
+
+### Changed
+
+- fix: improve client error handling⁠
+
 ## [2.4.6] 13-12-2026
 
 ### Changed

@@ -14,8 +14,9 @@ import { ReasonCodeByNumber } from "../deps.ts";
 export function handlePubcomp(ctx: Context, packet: PubcompPacket): void {
   const id = packet.id;
   if (packet.protocolLevel === 5 && ((packet.reasonCode ?? 0) !== 0)) {
-    ctx.store.pendingOutgoing.delete(id);
-    throw new Error(ReasonCodeByNumber[packet.reasonCode!]);
+    ctx.store.pendingAckOutgoing.delete(id);
+    ctx.receivePubcomp(id, new Error(ReasonCodeByNumber[packet.reasonCode!]));
+    return;
   }
   if (ctx.store.pendingAckOutgoing.has(id)) {
     ctx.store.pendingAckOutgoing.delete(id);

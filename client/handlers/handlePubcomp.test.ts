@@ -6,6 +6,7 @@ import type { PubcompPacket } from "../deps.ts";
 
 function createMockContext() {
   const receivedIds: number[] = [];
+  const receivedErrors: Error[] = [];
   return {
     protocolLevel: 4 as const,
     store: {
@@ -13,11 +14,13 @@ function createMockContext() {
       pendingIncoming: new Map(),
       pendingAckOutgoing: new Map<number, unknown>(),
     },
-    receivePubcomp: (id: number) => {
+    receivePubcomp: (id: number, error?: Error) => {
       receivedIds.push(id);
+      if (error) receivedErrors.push(error);
       return true;
     },
     receivedIds,
+    receivedErrors,
   };
 }
 
@@ -98,15 +101,19 @@ test("handlePubcomp processes multiple PUBCOMPs correctly", () => {
   assert.deepStrictEqual(ctx.receivedIds, [2]);
 });
 
-test("handlePubComp processes V5 rejection", () => {
+test("handlePubcomp rejects the publish promise on V5 rejection", () => {
   const ctx = createMockContext();
   ctx.store.pendingAckOutgoing.set(3, { type: PacketType.pubrel, id: 3 });
   const reasonCode = ReasonCode.notAuthorized;
-  assert.throws(() =>
-    handlePubcomp(ctx as never, {
-      type: PacketType.pubcomp,
-      protocolLevel: 5,
-      id: 3,
-      reasonCode,
-    } as PubcompPacket), Error(ReasonCodeByNumber[reasonCode]));
+
+  handlePubcomp(ctx as never, {
+    type: PacketType.pubcomp,
+    protocolLevel: 5,
+    id: 3,
+    reasonCode,
+  } as PubcompPacket);
+
+  assert.equal(ctx.store.pendingAckOutgoing.has(3), false);
+  assert.equal(ctx.receivedIds[0], 3);
+  assert.equal(ctx.receivedErrors[0]?.message, ReasonCodeByNumber[reasonCode]);
 });
