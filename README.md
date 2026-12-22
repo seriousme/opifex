@@ -9,7 +9,9 @@ with [NodeJS](https://nodejs.org), [Deno](https://deno.land) or
 [Bun](https://bun.sh). It has _no_ third-party dependencies, it only relies on
 built-in modules.
 
-# Compatibility
+<a name="Compatibility"></a>
+
+## Compatibility
 
 The following MQTT versions are supported:
 
@@ -35,7 +37,9 @@ Version 5 support includes:
 - Server receive maximum ✅
 - Shared Subscriptions ✅
 
-# Transports
+<a name="Transports"></a>
+
+## Transports
 
 The following transports are currently supported:
 
@@ -47,7 +51,9 @@ The following transports are currently supported:
 
 You can add your own transports.
 
-# Persistence
+<a name="Persistence"></a>
+
+## Persistence
 
 Opifex offers pluggable persistence, but one can provide its own persistence.
 (see [Architecture](#architecture))
@@ -58,6 +64,8 @@ The following types are currently provided:
 | ------ | -------- | ------ | ------ |
 | Client | ✅       | ✅     | ❌     |
 | Server | ✅       | ✅     | ✅     |
+
+<a name="Usage"></a>
 
 ## Usage
 
@@ -82,6 +90,8 @@ inspiration.
 Bun (as of version 1.2) and Deno are both capable of running the NodeJS version,
 but for historic reasons `/deno` still exists.
 
+<a name="Example"></a>
+
 ## Example
 
 A simple server example:
@@ -103,6 +113,8 @@ console.log(
 
 More elaborate examples including client and server, TLS, Websockets and sqlite
 can be found in the [examples](/examples/) folder.
+
+<a name="Architecture"></a>
 
 ## Architecture
 
@@ -151,6 +163,8 @@ can be found in the [examples](/examples/) folder.
 8. The demo client opens a platform specific socket and passes the resulting
    platform independent streams to the client module.
 
+<a name="Exports"></a>
+
 ## Exports
 
 | Export                        | Description                                                  |
@@ -167,10 +181,14 @@ can be found in the [examples](/examples/) folder.
 | @seriousme/opifex/mqttPacket  | Exports MQTT packet handling                                 |
 | @seriousme/opifex/utils       | Exports various utilities                                    |
 
+<a name="API docs"></a>
+
 ## API docs
 
 The latest API documentation can be found at:
 https://jsr.io/@seriousme/opifex@latest/doc
+
+<a name="Naming"></a>
 
 ## Naming
 
@@ -181,6 +199,14 @@ Some MQTT servers have names like:
 - [Aedes](https://en.wikipedia.org/wiki/Aedes)
 
 So to stay with the theme: [Opifex](https://en.wikipedia.org/wiki/Opifex_(fly))
+
+<a name="Contributing"></a>
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md)
+
+<a name="License"></a>
 
 # License
 
